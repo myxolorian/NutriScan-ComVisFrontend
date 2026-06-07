@@ -86,7 +86,7 @@ function LandingPage({ onStart }: { onStart: () => void }) {
             Foto makananmu, dan biarkan AI mengidentifikasi hidangan serta menghitung estimasi kalori dan nilai gizi secara real-time.
           </p>
 
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+          <div className="flex items-center justify-center">
             <motion.button
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
@@ -98,13 +98,6 @@ function LandingPage({ onStart }: { onStart: () => void }) {
               Mulai Deteksi Sekarang
               <ChevronRight size={16} />
             </motion.button>
-            <button
-              className="flex items-center gap-2 px-5 py-3.5 border border-border rounded-2xl text-muted-foreground hover:text-foreground hover:border-foreground/30 transition-all"
-              style={{ fontSize: "0.9375rem" }}
-            >
-              <ImageIcon size={16} />
-              Lihat Demo
-            </button>
           </div>
         </motion.div>
 
