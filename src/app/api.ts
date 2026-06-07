@@ -19,14 +19,16 @@ export interface ApiDetection {
   source: string;
   verified: boolean;
   portion_source: string;
+  size_label: string;
+  multiplier: number;
+  area_ratio: number;
 }
 
 export interface AnalyzeResult {
   image_w: number;
   image_h: number;
-  detection: ApiDetection | null;
+  detections: ApiDetection[];
   totals: { kcal: number; protein_g: number; carbs_g: number; fat_g: number };
-  scale: { ok: boolean; px_per_cm: number; inliers: number; reason: string };
   images: {
     preprocessed: string;
     sobel: string;
@@ -82,4 +84,28 @@ export async function analyzeImage(
     throw new Error(`Analisis gagal (${res.status} ${res.statusText})`);
   }
   return res.json();
+}
+
+// ─── Fitur tambahan: tracking buah real-time (webcam) ─────────────────────────
+// Stream MJPEG & status di-akses langsung ke backend (bukan via proxy) supaya
+// koneksi long-lived tidak ter-buffer. CORS backend = allow "*".
+const DIRECT_BASE: string = API_BASE || "http://localhost:8000";
+export const trackStreamUrl = `${DIRECT_BASE}/api/track-stream`;
+export const trackStatusUrl = `${DIRECT_BASE}/api/track-status`;
+export const fruitInfoUrl = `${DIRECT_BASE}/api/fruit-info`;
+
+export interface FruitInfo {
+  name: string;
+  kcal_100g: number;
+  protein_g: number;
+  carbs_g: number;
+  fat_g: number;
+  serving_g: number;
+  kcal_serving: number;
+  source: string;
+}
+export interface LiveFruit {
+  name: string;
+  track_id: number;
+  conf: number;
 }

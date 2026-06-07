@@ -10,6 +10,7 @@ import {
 import { Sidebar } from "./components/Sidebar";
 import { NutritionPieChart } from "./components/NutritionChart";
 import { DetectionCanvas } from "./components/DetectionCanvas";
+import { FruitTracker } from "./components/FruitTracker";
 import { analyzeImage, type AnalyzeResult } from "./api";
 
 // Demo image bundled lokal (di public/) -> andal & tanpa internet. Ganti sesuka hati.
@@ -245,28 +246,45 @@ function UploadZone({ onImageLoad, source }: { onImageLoad: (url: string, file: 
 
 // ─── Tab: Detection ───────────────────────────────────────────────────────────
 
+const SIZE_BADGE_COLORS: Record<string, string> = {
+  XS: "bg-gray-100 text-gray-700 border-gray-300",
+  S: "bg-blue-50 text-blue-700 border-blue-200",
+  M: "bg-green-50 text-green-700 border-green-200",
+  L: "bg-orange-50 text-orange-700 border-orange-200",
+  XL: "bg-red-50 text-red-700 border-red-200",
+};
+
+function SizeBadge({ label }: { label: string }) {
+  const cls = SIZE_BADGE_COLORS[label] ?? SIZE_BADGE_COLORS.M;
+  return (
+    <span className={`px-1.5 py-0.5 rounded-md border font-semibold ${cls}`} style={{ fontSize: "0.7rem" }}>
+      {label}
+    </span>
+  );
+}
+
 function DetectionTab({ imageUrl, onReset, result, loading }: {
   imageUrl: string; onReset: () => void; result: AnalyzeResult | null; loading: boolean;
 }) {
   if (!result && loading) return <Spinner label="Mendeteksi makanan…" />;
   if (!result) return <Spinner label="Menyiapkan…" />;
 
-  const det = result.detection;
-  const scale = result.scale;
-  const canvasDets = det
-    ? [{ name: det.name, conf: det.conf, kcal: det.kcal, xyxy: det.xyxy, color: PALETTE[0] }]
-    : [];
+  const dets = result.detections;
+  const totals = result.totals;
+  const canvasDets = dets.map((d, i) => ({
+    name: d.name, conf: d.conf, kcal: d.kcal, xyxy: d.xyxy, color: PALETTE[i % PALETTE.length],
+  }));
 
   return (
     <div className="space-y-5">
       <div className="flex items-center gap-2.5 px-4 py-3 bg-amber-50 border border-amber-200 rounded-xl">
         <AlertTriangle size={16} className="text-amber-600 shrink-0" />
         <p style={{ fontSize: "0.8125rem" }} className="text-amber-800">
-          Kalori dihitung dari <strong>porsi standar CSV</strong> — {scale.reason}.
+          Porsi diestimasi dari <strong>rasio luas area</strong> makanan terhadap luas gambar — bersifat aproksimasi.
         </p>
       </div>
 
-      {!det ? (
+      {dets.length === 0 ? (
         <div className="text-center py-20 text-muted-foreground">
           <Utensils size={36} className="mx-auto mb-3 opacity-30" />
           <p>Tidak ada makanan terdeteksi. Turunkan confidence threshold.</p>
@@ -279,7 +297,7 @@ function DetectionTab({ imageUrl, onReset, result, loading }: {
               <div className="flex items-center justify-between px-4 py-3 border-b border-border">
                 <div className="flex items-center gap-2">
                   <Zap size={15} className="text-primary" />
-                  <span style={{ fontSize: "0.875rem", fontWeight: 600 }}>1 makanan terdeteksi</span>
+                  <span style={{ fontSize: "0.875rem", fontWeight: 600 }}>{dets.length} makanan terdeteksi</span>
                 </div>
                 <button onClick={onReset} className="flex items-center gap-1 text-muted-foreground hover:text-foreground transition-colors" style={{ fontSize: "0.8125rem" }}>
                   <X size={13} /> Ganti gambar
@@ -292,39 +310,46 @@ function DetectionTab({ imageUrl, onReset, result, loading }: {
 
             {/* Metrics */}
             <div className="lg:col-span-2 space-y-4">
-              {/* Dish name card */}
-              <div className="rounded-2xl border border-border bg-card p-4">
+              {/* Per-detection cards */}
+              <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
                 <p style={{ fontSize: "0.75rem" }} className="text-muted-foreground mb-1">Hidangan Terdeteksi</p>
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style={{ background: PALETTE[0] + "20" }}>
-                    <Utensils size={18} style={{ color: PALETTE[0] }} />
+                {dets.map((det, i) => (
+                  <div key={i} className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style={{ background: PALETTE[i % PALETTE.length] + "20" }}>
+                      <Utensils size={18} style={{ color: PALETTE[i % PALETTE.length] }} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <p style={{ fontSize: "1rem", fontWeight: 700 }} className="text-foreground truncate">{det.name}</p>
+                        <SizeBadge label={det.size_label} />
+                      </div>
+                      <p style={{ fontSize: "0.75rem" }} className="text-muted-foreground">
+                        Conf: {(det.conf * 100).toFixed(0)}% · {det.grams}g · {det.kcal} kkal
+                      </p>
+                    </div>
+                    {det.verified && (
+                      <span className="ml-auto px-2 py-0.5 bg-green-50 text-green-700 border border-green-200 rounded-md shrink-0" style={{ fontSize: "0.75rem" }}>{sourceShort(det.source)}</span>
+                    )}
                   </div>
-                  <div>
-                    <p style={{ fontSize: "1.125rem", fontWeight: 700 }} className="text-foreground">{det.name}</p>
-                    <p style={{ fontSize: "0.75rem" }} className="text-muted-foreground">Conf: {(det.conf * 100).toFixed(0)}% · {det.grams}g ({det.portion_source})</p>
-                  </div>
-                  {det.verified && (
-                    <span className="ml-auto px-2 py-0.5 bg-green-50 text-green-700 border border-green-200 rounded-md" style={{ fontSize: "0.75rem" }}>{sourceShort(det.source)}</span>
-                  )}
-                </div>
+                ))}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <MetricCard icon={<Flame size={18} className="text-orange-500" />} label="Total Kalori" value={`${det.kcal}`} sub="kkal" color="bg-orange-50" />
-                <MetricCard icon={<Dumbbell size={18} className="text-blue-500" />} label="Protein" value={`${det.protein_g.toFixed(1)}g`} color="bg-blue-50" />
-                <MetricCard icon={<Wheat size={18} className="text-yellow-500" />} label="Karbohidrat" value={`${det.carbs_g.toFixed(1)}g`} color="bg-yellow-50" />
-                <MetricCard icon={<Droplets size={18} className="text-purple-500" />} label="Lemak" value={`${det.fat_g.toFixed(1)}g`} color="bg-purple-50" />
+                <MetricCard icon={<Flame size={18} className="text-orange-500" />} label="Total Kalori" value={`${Math.round(totals.kcal)}`} sub="kkal" color="bg-orange-50" />
+                <MetricCard icon={<Dumbbell size={18} className="text-blue-500" />} label="Protein" value={`${totals.protein_g.toFixed(1)}g`} color="bg-blue-50" />
+                <MetricCard icon={<Wheat size={18} className="text-yellow-500" />} label="Karbohidrat" value={`${totals.carbs_g.toFixed(1)}g`} color="bg-yellow-50" />
+                <MetricCard icon={<Droplets size={18} className="text-purple-500" />} label="Lemak" value={`${totals.fat_g.toFixed(1)}g`} color="bg-purple-50" />
               </div>
 
               {/* Macro pie */}
               <div className="rounded-2xl border border-border bg-card p-4">
                 <p style={{ fontSize: "0.8125rem", fontWeight: 600 }} className="text-foreground mb-1">Komposisi Makro</p>
                 <NutritionPieChart detections={[{
-                  name: "Protein", kcal: det.protein_g * 4, conf: 0, protein_g: det.protein_g, carbs_g: 0, fat_g: 0, grams: 0,
+                  name: "Protein", kcal: totals.protein_g * 4, conf: 0, protein_g: totals.protein_g, carbs_g: 0, fat_g: 0, grams: 0,
                 }, {
-                  name: "Karbo", kcal: det.carbs_g * 4, conf: 0, protein_g: 0, carbs_g: det.carbs_g, fat_g: 0, grams: 0,
+                  name: "Karbo", kcal: totals.carbs_g * 4, conf: 0, protein_g: 0, carbs_g: totals.carbs_g, fat_g: 0, grams: 0,
                 }, {
-                  name: "Lemak", kcal: det.fat_g * 9, conf: 0, protein_g: 0, carbs_g: 0, fat_g: det.fat_g, grams: 0,
+                  name: "Lemak", kcal: totals.fat_g * 9, conf: 0, protein_g: 0, carbs_g: 0, fat_g: totals.fat_g, grams: 0,
                 }]} />
                 <div className="flex justify-center gap-4 mt-1">
                   {[["Protein", "#f97316"], ["Karbo", "#22c55e"], ["Lemak", "#3b82f6"]].map(([l, c]) => (
@@ -338,42 +363,65 @@ function DetectionTab({ imageUrl, onReset, result, loading }: {
             </div>
           </div>
 
-          {/* Nutrition detail table */}
+          {/* Nutrition detail table — per detection row */}
           <div className="rounded-2xl border border-border bg-card overflow-hidden">
             <div className="px-4 py-3 border-b border-border">
-              <p style={{ fontSize: "0.875rem", fontWeight: 600 }}>Detail Nilai Gizi — {det.name}</p>
+              <p style={{ fontSize: "0.875rem", fontWeight: 600 }}>Detail Nilai Gizi</p>
             </div>
-            <div className="p-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {[
-                { label: "Energi", value: `${det.kcal} kkal`, bar: det.kcal / 2000 },
-                { label: "Protein", value: `${det.protein_g.toFixed(1)} g`, bar: det.protein_g / 50 },
-                { label: "Karbohidrat", value: `${det.carbs_g.toFixed(1)} g`, bar: det.carbs_g / 130 },
-                { label: "Lemak", value: `${det.fat_g.toFixed(1)} g`, bar: det.fat_g / 65 },
-              ].map((item) => (
-                <div key={item.label} className="space-y-1.5">
-                  <div className="flex justify-between items-baseline">
-                    <span style={{ fontSize: "0.75rem" }} className="text-muted-foreground">{item.label}</span>
-                    <span style={{ fontSize: "0.875rem", fontWeight: 600 }} className="text-foreground">{item.value}</span>
-                  </div>
-                  <div className="h-1.5 bg-muted rounded-full overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all"
-                      style={{
-                        width: `${Math.min(item.bar * 100, 100)}%`,
-                        background: "linear-gradient(90deg, #f97316, #ea580c)",
-                      }}
-                    />
-                  </div>
-                  <p style={{ fontSize: "0.65rem" }} className="text-muted-foreground">{Math.round(item.bar * 100)}% AKG</p>
-                </div>
-              ))}
+            <div className="overflow-x-auto">
+              <table className="w-full" style={{ fontSize: "0.8125rem" }}>
+                <thead>
+                  <tr className="border-b border-border bg-muted/30">
+                    <th className="px-4 py-2.5 text-left font-semibold text-muted-foreground">Hidangan</th>
+                    <th className="px-4 py-2.5 text-left font-semibold text-muted-foreground">Porsi</th>
+                    <th className="px-4 py-2.5 text-right font-semibold text-muted-foreground">Energi</th>
+                    <th className="px-4 py-2.5 text-right font-semibold text-muted-foreground">Protein</th>
+                    <th className="px-4 py-2.5 text-right font-semibold text-muted-foreground">Karbo</th>
+                    <th className="px-4 py-2.5 text-right font-semibold text-muted-foreground">Lemak</th>
+                    <th className="px-4 py-2.5 text-left font-semibold text-muted-foreground">Sumber</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {dets.map((det, i) => (
+                    <tr key={i} className="border-b border-border last:border-0 hover:bg-muted/20 transition-colors">
+                      <td className="px-4 py-2.5">
+                        <div className="flex items-center gap-2">
+                          <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: PALETTE[i % PALETTE.length] }} />
+                          <span className="font-medium text-foreground">{det.name}</span>
+                          <SizeBadge label={det.size_label} />
+                        </div>
+                      </td>
+                      <td className="px-4 py-2.5 text-muted-foreground">{det.grams}g</td>
+                      <td className="px-4 py-2.5 text-right text-foreground font-medium">{det.kcal} kkal</td>
+                      <td className="px-4 py-2.5 text-right text-foreground">{det.protein_g.toFixed(1)}g</td>
+                      <td className="px-4 py-2.5 text-right text-foreground">{det.carbs_g.toFixed(1)}g</td>
+                      <td className="px-4 py-2.5 text-right text-foreground">{det.fat_g.toFixed(1)}g</td>
+                      <td className="px-4 py-2.5">
+                        {det.verified
+                          ? <span className="px-1.5 py-0.5 bg-green-50 text-green-700 border border-green-200 rounded-md" style={{ fontSize: "0.7rem" }}>{sourceShort(det.source)}</span>
+                          : <span className="text-muted-foreground" style={{ fontSize: "0.75rem" }}>estimasi</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                {dets.length > 1 && (
+                  <tfoot>
+                    <tr className="bg-muted/30 font-semibold">
+                      <td className="px-4 py-2.5 text-foreground">Total</td>
+                      <td className="px-4 py-2.5" />
+                      <td className="px-4 py-2.5 text-right text-foreground">{Math.round(totals.kcal)} kkal</td>
+                      <td className="px-4 py-2.5 text-right text-foreground">{totals.protein_g.toFixed(1)}g</td>
+                      <td className="px-4 py-2.5 text-right text-foreground">{totals.carbs_g.toFixed(1)}g</td>
+                      <td className="px-4 py-2.5 text-right text-foreground">{totals.fat_g.toFixed(1)}g</td>
+                      <td className="px-4 py-2.5" />
+                    </tr>
+                  </tfoot>
+                )}
+              </table>
             </div>
             <div className="px-4 py-3 border-t border-border">
               <p style={{ fontSize: "0.75rem" }} className="text-muted-foreground">
-                {det.verified
-                  ? <>✔️ Nilai gizi dari <strong>{det.source}</strong> (terverifikasi). </>
-                  : <>Nilai gizi <strong>draft (estimasi)</strong>. </>}
-                ⚠️ Estimasi kalori bersifat aproksimasi.
+                ⚠️ Estimasi kalori bersifat aproksimasi — bukan pengganti konsultasi ahli gizi.
               </p>
             </div>
           </div>
@@ -497,7 +545,7 @@ function FeaturesTab({ result, loading }: { result: AnalyzeResult | null; loadin
         </div>
       )}
       <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
-        <p style={{ fontSize: "0.875rem", fontWeight: 600 }}>Non-Maximum Suppression (from-scratch) — satu deteksi per hidangan</p>
+        <p style={{ fontSize: "0.875rem", fontWeight: 600 }}>Non-Maximum Suppression (from-scratch)</p>
         <div className="grid grid-cols-2 gap-4">
           <div>
             <p style={{ fontSize: "0.75rem" }} className="text-muted-foreground mb-1.5">Sebelum NMS: {c.nms_before} kandidat</p>
@@ -517,26 +565,25 @@ function FeaturesTab({ result, loading }: { result: AnalyzeResult | null; loadin
 
 function PortionTab({ result, loading }: { result: AnalyzeResult | null; loading: boolean }) {
   if (!result) return loading ? <Spinner /> : null;
-  const det = result.detection;
+  const dets = result.detections;
   const img = result.images;
 
   return (
     <div className="space-y-5">
       <div className="p-4 bg-blue-50 border border-blue-100 rounded-xl">
         <p style={{ fontSize: "0.8125rem" }} className="text-blue-900">
-          <strong>Materi:</strong> Segmentasi (Otsu + Morfologi) → luas area makanan dalam piksel.
+          <strong>Materi:</strong> Segmentasi (Otsu + Morfologi) → area ratio → size label → multiplier porsi.
         </p>
       </div>
       <div className="flex items-start gap-2.5 px-4 py-3 bg-amber-50 border border-amber-200 rounded-xl">
         <AlertTriangle size={16} className="text-amber-600 shrink-0 mt-0.5" />
         <p style={{ fontSize: "0.8125rem" }} className="text-amber-800">
-          <strong>Porsi standar dari CSV</strong> — gram & kalori diambil dari <code>typical_serving_g</code> di
-          database nutrisi (bukan dari skala piksel). Area piksel di bawah adalah <strong>visualisasi
-          segmentasi</strong>, bukan dasar perhitungan kalori.
+          Porsi diestimasi dari <strong>area ratio</strong> (luas segmentasi makanan ÷ luas gambar). Rasio ini
+          menentukan <strong>size label</strong> (XS–XL), yang mengalikan porsi standar via <code>multiplier</code>.
         </p>
       </div>
 
-      {!det ? (
+      {dets.length === 0 ? (
         <div className="text-center py-16 text-muted-foreground">
           <Ruler size={36} className="mx-auto mb-3 opacity-30" />
           <p>Tidak ada makanan terdeteksi — tidak ada area yang bisa dihitung.</p>
@@ -546,20 +593,40 @@ function PortionTab({ result, loading }: { result: AnalyzeResult | null; loading
           {/* Area & porsi table */}
           <div className="rounded-2xl border border-border bg-card overflow-hidden">
             <div className="px-4 py-3 border-b border-border">
-              <p style={{ fontSize: "0.875rem", fontWeight: 600 }}>Area & Porsi — {det.name}</p>
+              <p style={{ fontSize: "0.875rem", fontWeight: 600 }}>Area & Estimasi Porsi — {dets.length} item</p>
             </div>
-            <div className="p-4 grid grid-cols-2 sm:grid-cols-3 gap-4">
-              {[
-                { label: "Area segmentasi (px)", value: det.area_px.toLocaleString(), note: "dari Otsu + morfologi" },
-                { label: "Porsi standar", value: `${det.grams} g`, note: det.portion_source },
-                { label: "Kalori estimasi", value: `${det.kcal} kkal`, note: "dari porsi standar × kcal/100g" },
-              ].map((item) => (
-                <div key={item.label} className="text-center p-3 rounded-xl bg-muted/40 border border-border">
-                  <p style={{ fontSize: "0.75rem" }} className="text-muted-foreground mb-1">{item.label}</p>
-                  <p style={{ fontSize: "1.125rem", fontWeight: 700 }} className="text-foreground">{item.value}</p>
-                  <p style={{ fontSize: "0.65rem" }} className="text-muted-foreground mt-0.5">{item.note}</p>
-                </div>
-              ))}
+            <div className="overflow-x-auto">
+              <table className="w-full" style={{ fontSize: "0.8125rem" }}>
+                <thead>
+                  <tr className="border-b border-border bg-muted/30">
+                    <th className="px-4 py-2.5 text-left font-semibold text-muted-foreground">Hidangan</th>
+                    <th className="px-4 py-2.5 text-right font-semibold text-muted-foreground">Area (px)</th>
+                    <th className="px-4 py-2.5 text-right font-semibold text-muted-foreground">Area Ratio</th>
+                    <th className="px-4 py-2.5 text-center font-semibold text-muted-foreground">Ukuran</th>
+                    <th className="px-4 py-2.5 text-right font-semibold text-muted-foreground">Multiplier</th>
+                    <th className="px-4 py-2.5 text-right font-semibold text-muted-foreground">Gram</th>
+                    <th className="px-4 py-2.5 text-right font-semibold text-muted-foreground">Kalori</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {dets.map((det, i) => (
+                    <tr key={i} className="border-b border-border last:border-0 hover:bg-muted/20 transition-colors">
+                      <td className="px-4 py-2.5">
+                        <div className="flex items-center gap-2">
+                          <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: PALETTE[i % PALETTE.length] }} />
+                          <span className="font-medium text-foreground">{det.name}</span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-2.5 text-right text-foreground">{det.area_px.toLocaleString()}</td>
+                      <td className="px-4 py-2.5 text-right text-foreground">{(det.area_ratio * 100).toFixed(1)}%</td>
+                      <td className="px-4 py-2.5 text-center"><SizeBadge label={det.size_label} /></td>
+                      <td className="px-4 py-2.5 text-right text-foreground">×{det.multiplier.toFixed(2)}</td>
+                      <td className="px-4 py-2.5 text-right text-foreground font-medium">{det.grams}g</td>
+                      <td className="px-4 py-2.5 text-right text-foreground font-medium">{det.kcal} kkal</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
 
@@ -568,8 +635,8 @@ function PortionTab({ result, loading }: { result: AnalyzeResult | null; loading
             <div className="rounded-2xl border border-border bg-card p-4 space-y-2">
               <p style={{ fontSize: "0.875rem", fontWeight: 600 }}>Visualisasi Area Makanan (Segmentasi Otsu)</p>
               <p style={{ fontSize: "0.75rem" }} className="text-muted-foreground">
-                Area <span className="text-red-500 font-semibold">merah</span> = piksel makanan yang dideteksi
-                dalam bounding box — hasilnya <strong>{det.area_px.toLocaleString()} px</strong>.
+                Area <span className="text-red-500 font-semibold">merah</span> = piksel makanan hasil segmentasi
+                di dalam bounding box; rasionya terhadap <strong>luas gambar</strong> menentukan size label & multiplier.
               </p>
               <img src={img.segmentation} alt="Segmentasi area makanan" className="w-full rounded-xl object-contain" style={{ maxHeight: 400 }} />
             </div>
@@ -591,6 +658,7 @@ export default function App() {
   const [doSharpen, setDoSharpen] = useState(false);
   const [sharpenAmt, setSharpenAmt] = useState(1.0);
   const [source, setSource] = useState<"Upload" | "Webcam">("Upload");
+  const [webcamMode, setWebcamMode] = useState<"photo" | "track">("photo");
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [result, setResult] = useState<AnalyzeResult | null>(null);
@@ -666,7 +734,7 @@ export default function App() {
                 <span style={{ fontSize: "0.75rem" }} className="text-green-700">Model ready</span>
               </div>
               <div className="flex items-center gap-1.5 px-3 py-1.5 bg-muted border border-border rounded-full">
-                <Scale size={12} className="text-muted-foreground" />
+                <Ruler size={12} className="text-muted-foreground" />
                 <span style={{ fontSize: "0.75rem" }} className="text-muted-foreground">conf {conf.toFixed(2)}</span>
               </div>
             </div>
@@ -683,7 +751,25 @@ export default function App() {
           <AnimatePresence mode="wait">
             {!imageUrl ? (
               <motion.div key="upload" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }}>
-                <UploadZone onImageLoad={(url, f) => { setImageUrl(url); setFile(f); }} source={source} />
+                {source === "Webcam" ? (
+                  <div className="space-y-4">
+                    {/* Sub-mode webcam: foto biasa (pipeline makanan) atau tracking buah (fitur baru) */}
+                    <div className="flex gap-1 p-1 bg-muted/40 rounded-xl border border-border w-fit">
+                      {([["photo", "Foto dari webcam"], ["track", "Tracking Objek (Live)"]] as const).map(([m, label]) => (
+                        <button key={m} onClick={() => setWebcamMode(m)}
+                          className={`px-4 py-2 rounded-lg transition-all ${webcamMode === m ? "bg-card shadow-sm text-foreground border border-border" : "text-muted-foreground hover:text-foreground"}`}
+                          style={{ fontSize: "0.8125rem", fontWeight: webcamMode === m ? 600 : 400 }}>
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    {webcamMode === "track"
+                      ? <FruitTracker />
+                      : <UploadZone onImageLoad={(url, f) => { setImageUrl(url); setFile(f); }} source={source} />}
+                  </div>
+                ) : (
+                  <UploadZone onImageLoad={(url, f) => { setImageUrl(url); setFile(f); }} source={source} />
+                )}
               </motion.div>
             ) : (
               <motion.div key="results" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }} className="space-y-5">
